@@ -1,7 +1,7 @@
 #include "port.h"
 #include "fs.h"
 
-// Primary IDE slave only. The kernel image is on the master.
+// QEMU uses a separate IDE slave. The v86 image embeds the volume on the master.
 static int ready(int data) {
     for (unsigned i = 0; i < 1000000; i++) {
         unsigned s = inb(0x1f7);
@@ -17,7 +17,12 @@ static int ready(int data) {
 int sector(unsigned lba, void *buf, int write) {
     if (lba >= 8192)
         return 0;
+#ifdef NOVA_VOLUME_LBA
+    lba += NOVA_VOLUME_LBA;
+    outb(0x1f6, 0xe0);
+#else
     outb(0x1f6, 0xf0);
+#endif
     for (int i = 0; i < 4; i++)
         inb(0x3f6);
     if (!ready(0))

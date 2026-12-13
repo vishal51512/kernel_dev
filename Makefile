@@ -43,7 +43,7 @@ test: os.bin build/hello.elf build/storage-test
 	python3 tests/boot.py $(QEMU)
 	python3 tests/system.py $(QEMU)
 clean:
-	$(RM) build/*.o build/*.d build/*.bin build/kernel.elf build/model.h build/hello.elf build/storage-test os.bin
+	$(RM) build/*.o build/*.d build/*.bin build/kernel.elf build/model.h build/hello.elf build/storage-test build/kernel-v86.elf build/NovaAI-v86.img os.bin
 -include $(OBJECTS:.o=.d)
 
 build/hello.elf: apps/hello.asm | build
@@ -57,3 +57,18 @@ build/assistant.o: build/model.h
 
 build/storage-test: tests/storage.c kernel/fs.c kernel/fs.h kernel/task.h Makefile | build
 	$(CC) -ffreestanding -Wall -Wextra -Werror -Ikernel tests/storage.c kernel/fs.c -o $@
+
+# One bootable IDE disk for v86. Always populate it from a fresh volume.
+V86_LBA := 2048
+V86_OBJECTS := $(subst build/disk.o,build/disk-v86.o,$(OBJECTS))
+.PHONY: v86
+v86: build/NovaAI-v86.img
+build/disk-v86.o: kernel/disk.c Makefile | build
+	$(CC) $(CFLAGS) -DNOVA_VOLUME_LBA=$(V86_LBA) -c $< -o $@
+-include build/disk-v86.d
+build/kernel-v86.elf: $(V86_OBJECTS) kernel/linker.ld
+	$(LD) -m elf_i386 -z noexecstack -T kernel/linker.ld -o $@ $(V86_OBJECTS)
+build/NovaAI-v86.img: build/kernel-v86.elf build/hello.elf bootloader/boot.asm tools/volume.py tools/v86.py Makefile
+	objcopy -O binary $< build/kernel-v86.bin
+	python3 tools/volume.py - build/hello.elf > build/volume-v86.bin
+	python3 tools/v86.py $(NASM) $(V86_LBA) $@

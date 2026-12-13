@@ -1,10 +1,20 @@
 # NovaAI OS
 
-NovaAI OS is a small educational i386 OS for QEMU with a BIOS bootloader, a preemptive kernel, a shell, a graphical desktop, a FAT16 data disk and an offline intent classifier. It runs in 32-bit protected mode. Use it with trusted programs and a disposable virtual machine.
+NovaAI OS is a small educational i386 OS for QEMU and v86 with a BIOS bootloader, a preemptive kernel, a shell, a graphical desktop, a FAT16 data disk and an offline intent classifier. It runs in 32-bit protected mode. Use it with trusted programs and a disposable virtual machine.
 
 ![NovaAI OS desktop in QEMU showing system status, file creation, append and network configuration](docs/images/desktop.png)
 
-## Start here
+## Run in v86
+
+[Download NovaAI-v86.img (8 MiB)](https://github.com/vishal51512/kernel_dev/raw/refs/heads/main/NovaAI-v86.img) or run `make v86` to build it in `build/`.
+
+Open [v86](https://copy.sh/v86/) and select `NovaAI-v86.img` as **Hard disk image (HDA)**. Use 64 MiB of RAM and 8 MiB of video memory. Leave the floppy and CD-ROM fields empty. Start the emulator, click its screen and type `desktop` at the `nova>` prompt.
+
+The 8 MiB image contains the bootloader, kernel and a fresh FAT16 partition starting at sector 2048. It never imports your QEMU data disk. Files survive a guest reboot. Export the modified hard disk before closing or reloading the browser tab to keep your changes. Save exports outside `build/`.
+
+![NovaAI OS running in v86 after a reboot, showing a saved file and the system monitor](docs/images/v86.png)
+
+## Run in QEMU
 
 On an x86 Debian or Ubuntu host, install the dependencies and run the OS.
 
@@ -104,4 +114,4 @@ Try `ask how much memory is free`, `ask list my files`, `ask system status` or `
 
 Run `make test`. An in-memory FAT16 test checks fragmented files, allocation failures, invalid chains and mirrored tables. The first QEMU test boots without a data disk and checks keyboard input, VGA, heap checks and sustained task progress. The second uses a temporary disk, two CPUs, a virtual NIC and local UDP and HTTP fixtures. It exercises reboot persistence, editing, process control, messaging, CPU offload, the assistant, networking, graphics, mouse movement and shutdown. Neither test writes to your persistent disk.
 
-The BIOS bootloader reads at most 127 kernel sectors in one extended read. The Makefile lists the active sources. Legacy stand-alone boot and fault examples are excluded. Only QEMU has been tested.
+The BIOS bootloader reads at most 127 kernel sectors in one extended read. The Makefile lists the active sources. Legacy stand-alone boot and fault examples are excluded. The main test suite targets QEMU. The single-disk build was also checked with the v86 WebAssembly emulator for boot, keyboard input, storage across reboot and desktop rendering.
