@@ -38,11 +38,12 @@ headless: all
 	$(RUN) -display none
 debug: all
 	$(RUN) -s -S
-test: os.bin build/hello.elf
+test: os.bin build/hello.elf build/storage-test
+	python3 tools/volume.py - build/hello.elf | build/storage-test
 	python3 tests/boot.py $(QEMU)
 	python3 tests/system.py $(QEMU)
 clean:
-	$(RM) build/*.o build/*.d build/*.bin build/kernel.elf build/model.h build/hello.elf os.bin
+	$(RM) build/*.o build/*.d build/*.bin build/kernel.elf build/model.h build/hello.elf build/storage-test os.bin
 -include $(OBJECTS:.o=.d)
 
 build/hello.elf: apps/hello.asm | build
@@ -53,3 +54,6 @@ data.img: | build/hello.elf
 build/model.h: tools/train.py | build
 	python3 $<
 build/assistant.o: build/model.h
+
+build/storage-test: tests/storage.c kernel/fs.c kernel/fs.h kernel/task.h Makefile | build
+	$(CC) -ffreestanding -Wall -Wextra -Werror -Ikernel tests/storage.c kernel/fs.c -o $@

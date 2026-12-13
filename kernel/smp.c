@@ -10,7 +10,7 @@ static struct __attribute__((packed)) {
     uint32_t base;
 } local_idt;
 static volatile unsigned online, pending, result;
-static char input[513];
+static char input[FILE_LIMIT + 1];
 static unsigned length;
 static unsigned hash(void) {
     unsigned h = 2166136261u;
@@ -58,7 +58,7 @@ void checksum(const char *file) {
         vga_print("CPU busy\n");
         return;
     }
-    int n = file_read(file, input);
+    int n = file_read(file, input, sizeof input);
     if (n < 0) {
         vga_print("File unavailable\n");
         return;

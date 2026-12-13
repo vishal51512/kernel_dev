@@ -14,7 +14,7 @@ static unsigned short *cells;
 static int active, dirty, cx, cy, winx = 60, winy = 66, app;
 static volatile int mx = 400, my = 300, left;
 static int oldx, oldy, held, drag, dx, dy;
-static char names[256][15], note[513], expr[32], answer[16], filename[15] = "notes.txt";
+static char names[256][15], note[FILE_LIMIT + 1], expr[32], answer[16], filename[15] = "notes.txt";
 static int files, page;
 static const char *titles[] = {"Terminal", "Files", "Notepad", "Calculator"};
 static int limit(int n, int hi) { return n < 0 ? 0 : n > hi ? hi : n; }
@@ -127,7 +127,7 @@ static void open_note(const char *name) {
     if (n >= 15)
         return;
     copy(filename, name, n + 1);
-    if (file_read(filename, note) < 0)
+    if (file_read(filename, note, sizeof note) < 0)
         note[0] = 0;
     app = 2;
     dirty = 1;
@@ -176,9 +176,14 @@ static void draw(void) {
     } else if (app == 2) {
         label(x, y, filename, MINT);
         label(x + 360, y, "Enter: save    Esc: terminal", GRAY);
+        int length = 0;
+        while (note[length])
+            length++;
+        // Keep the insertion point in the last visible row of the window.
+        int first = length / 76 > 21 ? (length / 76 - 21) * 76 : 0;
         int i = 0;
-        for (; note[i]; i++)
-            glyph(x + i % 76 * 8, y + 42 + i / 76 * 16, note[i], WHITE);
+        for (; note[first + i]; i++)
+            glyph(x + i % 76 * 8, y + 42 + i / 76 * 16, note[first + i], WHITE);
         rect(x + i % 76 * 8, y + 56 + i / 76 * 16, 8, 2, MINT);
     } else {
         label(x, y, "Type an expression, for example 17*23. Press Enter.", GRAY);
@@ -319,7 +324,7 @@ int gui_key(char c) {
             n++;
         if (c == '\b' && n)
             s[n - 1] = 0;
-        if (c >= 32 && n < (app == 2 ? 512 : 31)) {
+        if (c >= 32 && n < (app == 2 ? FILE_LIMIT : 31)) {
             s[n] = c;
             s[n + 1] = 0;
         }

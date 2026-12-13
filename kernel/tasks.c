@@ -35,7 +35,7 @@ void decimal(uint32_t n) {
 static void basic(const char *line) {
     if (equal(line, "help")) {
         vga_print("help   tasks   mem   clear   about   date   history   reboot   shutdown\nls  cd "
-                  " mkdir  touch  write  cat  edit  rm  desktop  calc\nrun  ps  send  kill  nice  "
+                  " mkdir  touch  write  append  cat  edit  rm  desktop  calc\nrun  ps  send  kill  nice  "
                   "net  ping  dns  http  ask  monitor  checksum\n");
     } else if (equal(line, "tasks")) {
         vga_print("Dispatches: A=");
@@ -111,9 +111,9 @@ void clock_print(void) {
 }
 static char history[8][72];
 static unsigned count;
+static char text[FILE_LIMIT + 1];
 void edit(const char *name) {
-    char text[513];
-    int n = file_read(name, text);
+    int n = file_read(name, text, sizeof text);
     if (n < 0)
         n = 0;
     text[n] = 0;
@@ -138,7 +138,7 @@ void edit(const char *name) {
             n--;
             vga_putchar(c);
         }
-        if (c >= 32 && n < 512) {
+        if (c >= 32 && n < FILE_LIMIT) {
             text[n++] = c;
             vga_putchar(c);
         }
@@ -162,7 +162,7 @@ void command(char *line) {
         ok = file_write(name, 0, 1);
     else if (equal(op, "touch"))
         ok = file_write(name, 0, 0);
-    else if (equal(op, "write")) {
+    else if (equal(op, "write") || equal(op, "append")) {
         if (*line == '"') {
             char *end = ++line;
             while (*end)
@@ -172,6 +172,18 @@ void command(char *line) {
                 return;
             }
             end[-1] = 0;
+        }
+        if (equal(op, "append")) {
+            int n = file_read(name, text, sizeof text);
+            unsigned len = 0;
+            while (line[len])
+                len++;
+            if (n < 0 || len > FILE_LIMIT - (unsigned)n) {
+                show("Append failed. Check file and 64 KiB limit.");
+                return;
+            }
+            copy(text + n, line, len + 1);
+            line = text;
         }
         ok = file_write(name, line, 0);
     } else if (equal(op, "rm"))
@@ -188,8 +200,7 @@ void command(char *line) {
     } else if (equal(op, "edit"))
         edit(name);
     else if (equal(op, "cat")) {
-        char text[513];
-        ok = file_read(name, text) >= 0;
+        ok = file_read(name, text, sizeof text) >= 0;
         if (ok)
             show(text);
     } else if (equal(op, "date"))

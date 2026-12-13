@@ -47,7 +47,7 @@ typedef struct {
 // Accept the static, single RX segment i386 ABI used by apps/hello.asm.
 static int spawn(const char *file) {
     char buf[513];
-    int n = file_read(file, buf);
+    int n = file_read(file, buf, sizeof buf);
     if (n < (int)(sizeof(Elf) + sizeof(Segment)))
         return 0;
     Elf e;

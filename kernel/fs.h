@@ -2,7 +2,8 @@
 #include <stdint.h>
 int sector(unsigned lba, void *buf, int write);
 int mount(void);
-int file_read(const char *name, char *out);
+#define FILE_LIMIT 65536
+int file_read(const char *name, char *out, unsigned capacity);
 int file_write(const char *name, const char *data, int dir);
 int file_remove(const char *name);
 int change_dir(const char *name);

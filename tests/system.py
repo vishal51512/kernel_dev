@@ -70,7 +70,19 @@ with tempfile.TemporaryDirectory() as temp, socket.socket(socket.AF_UNIX) as con
         send("cd projects")
         send("touch hello.txt")
         send('write hello.txt "Hello World"')
+        # Cross two cluster boundaries using the actual shell and ATA driver.
+        chunks = [str(i).zfill(2) + "abcdefgh" * 6 for i in range(21)]
+        send("write long.txt " + chunks[0])
+        for chunk in chunks[1:]:
+            send("append long.txt " + chunk)
         send("reboot", "FAT16 mounted")
+        send("cd projects")
+        send("cat long.txt", "".join(chunks))
+        send("checksum long.txt", "CPU 1 FNV")
+        send("write long.txt short")
+        send("cat long.txt", "\nshort\n")
+        send("rm long.txt")
+        send("cd /")
         send("cd projects")
         send("cat hello.txt", "Hello World")
         send("edit hello.txt", "Hello World", b"Hello World")

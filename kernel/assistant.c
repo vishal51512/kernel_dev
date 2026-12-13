@@ -47,7 +47,7 @@ void ask(char *text) {
     }
     const char *intent = intents[best];
     if (equal(intent, "disk"))
-        vga_print("Check ls and cd /. Use 8.3 names and files up to 512 bytes. Check data.img.\n");
+        vga_print("Check ls and cd /. Use 8.3 names and files up to 64 KiB. Check data.img.\n");
     else if (equal(intent, "link"))
         vga_print("Run net then ping. If the gateway replies, check DNS separately.\n");
     else if (equal(intent, "fault"))
@@ -87,7 +87,7 @@ static int distance(const char *a, const char *b) {
 }
 void suggest(const char *s) {
     const char *choices[] = {"help",    "tasks", "mem",   "clear", "about",   "date",    "history",
-                             "ls",      "cd",    "mkdir", "touch", "write",   "cat",     "edit",
+                             "ls",      "cd",    "mkdir", "touch", "write", "append",   "cat",     "edit",
                              "desktop", "calc",  "run",   "ps",    "send",    "nice",    "net",
                              "ping",    "dns",   "http",  "ask",   "monitor", "checksum"};
     int min = 3;

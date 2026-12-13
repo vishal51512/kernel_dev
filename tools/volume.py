@@ -14,5 +14,8 @@ for sector in (1, 33):
     struct.pack_into("<HHH", disk, sector * 512, 0xfff8, 0xffff, 0xffff)
 struct.pack_into("<11sB14xHI", disk, 65 * 512, b"HELLO   ELF", 0x21, 2, len(app))
 disk[81 * 512:81 * 512 + len(app)] = app
-with open(sys.argv[1], "xb") as out:
-    out.write(disk)
+if sys.argv[1] == "-":
+    sys.stdout.buffer.write(disk)
+else:
+    with open(sys.argv[1], "xb") as out:
+        out.write(disk)

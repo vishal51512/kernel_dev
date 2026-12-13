@@ -2,6 +2,8 @@
 
 NovaAI OS is a small educational i386 OS for QEMU with a BIOS bootloader, a preemptive kernel, a shell, a graphical desktop, a FAT16 data disk and an offline intent classifier. It runs in 32-bit protected mode. Use it with trusted programs and a disposable virtual machine.
 
+![NovaAI OS desktop in QEMU showing system status, file creation, append and network configuration](docs/images/desktop.png)
+
 ## Start here
 
 On an x86 Debian or Ubuntu host, install the dependencies and run the OS.
@@ -14,7 +16,7 @@ make run
 
 At the `nova>` prompt, type `help` or `desktop`. Use `make headless` for the serial console on a machine without a graphical display. Type `shutdown` to exit. Use `make debug` to start paused for GDB and load symbols from `build/kernel.elf`.
 
-If you already have the two disk images, run the following command from their directory.
+If you already have the [boot image](os.bin) and a generated `data.img`, run the following command from their directory.
 
 ```sh
 qemu-system-i386 -smp 2 -vga std -nic user,model=rtl8139 \
@@ -34,7 +36,8 @@ Try the following in the shell.
 mkdir projects
 cd projects
 touch hello.txt
-write hello.txt "Hello World"
+write hello.txt "Hello"
+append hello.txt " World"
 cat hello.txt
 edit hello.txt
 ls
@@ -43,7 +46,7 @@ reboot
 
 After reboot, use `cd projects` and `cat hello.txt`. The editor starts at the end of the text. Backspace erases, Enter saves, and Escape cancels. Use `cd ..` for the parent, `cd /` for the root, and `rm name` to remove a file or an empty folder.
 
-The IDE driver uses ATA PIO. The 4 MiB FAT16 volume uses mirrored allocation tables and short 8.3 names. The root has 256 slots. Each subdirectory holds 14 user entries. Each file is limited to one 512-byte cluster. Use one path component at a time. There is no journal or crash recovery. The virtual filesystem also exposes read-only `/proc/mem`, `/proc/uptime` and `/proc/tasks` through `cat`.
+The IDE driver uses ATA PIO. The 4 MiB FAT16 volume uses mirrored allocation tables and short 8.3 names. The root has 256 slots. Each subdirectory holds 14 user entries. Files can span up to 128 clusters (64 KiB). Use `append name text` to extend an existing text file. Replacements and appends need enough free space for a complete new copy. The old clusters are released after the new directory entry is saved. Use one path component at a time. There is no journal or crash recovery. The virtual filesystem also exposes read-only `/proc/mem`, `/proc/uptime` and `/proc/tasks` through `cat`.
 
 Use Up and Down for the eight-entry history, or type `history`. Other commands include `date` for the CMOS clock, `clear`, `about`, `mem`, `monitor`, `tasks`, `calc 12*7`, `reboot` and `shutdown`. The shell accepts up to 71 characters per line.
 
@@ -79,6 +82,12 @@ Type `desktop` with standard QEMU VGA. The OS uses an 800×600 double-buffered f
 | F3 | Notepad | Edit NOTES.TXT in the current directory or open another file through Files. Enter saves. |
 | F4 | Calculator | Enter two nonnegative integers up to 9999 with +, -, * or /. Division truncates. |
 
+| Files · F2 | Notepad · F3 | Calculator · F4 |
+| :---: | :---: | :---: |
+| [![Files showing folders, notes and HELLO.ELF](docs/images/files.png)](docs/images/files.png) | [![Notepad editing the project journal in NOTES.TXT](docs/images/notepad.png)](docs/images/notepad.png) | [![Calculator showing the result of 128 times 512](docs/images/calculator.png)](docs/images/calculator.png) |
+
+Select a screenshot to view it at full size. All four screenshots were captured in QEMU.
+
 Escape returns to the terminal. Save text before switching apps. The graphical and text shells share a working directory.
 
 ## Networking
@@ -93,6 +102,6 @@ Try `ask how much memory is free`, `ask list my files`, `ask system status` or `
 
 ## Verification
 
-Run `make test`. The first test boots without a data disk and checks keyboard input, VGA, heap checks and sustained task progress. The second uses a temporary disk, two CPUs, a virtual NIC and local UDP and HTTP fixtures. It exercises reboot persistence, editing, process control, messaging, CPU offload, the assistant, networking, graphics, mouse movement and shutdown. Neither test writes to your persistent disk.
+Run `make test`. An in-memory FAT16 test checks fragmented files, allocation failures, invalid chains and mirrored tables. The first QEMU test boots without a data disk and checks keyboard input, VGA, heap checks and sustained task progress. The second uses a temporary disk, two CPUs, a virtual NIC and local UDP and HTTP fixtures. It exercises reboot persistence, editing, process control, messaging, CPU offload, the assistant, networking, graphics, mouse movement and shutdown. Neither test writes to your persistent disk.
 
 The BIOS bootloader reads at most 127 kernel sectors in one extended read. The Makefile lists the active sources. Legacy stand-alone boot and fault examples are excluded. Only QEMU has been tested.
