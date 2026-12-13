@@ -1,5 +1,7 @@
 #include "idt.h"
 
+extern void isr_mouse(void);
+extern void ap_wake(void);
 extern void isr_timer();
 extern void isr_keyboard();
 extern uint32_t exception_table[32];
@@ -29,6 +31,8 @@ void idt_init() {
     }
 
     // Hardware IRQs (Ring 0 only)
+    idt_set_gate(44,(uint32_t)isr_mouse,0x8e);
+    idt_set_gate(240,(uint32_t)ap_wake,0x8e);
     idt_set_gate(32, (uint32_t)isr_timer,    0x8E);
     idt_set_gate(33, (uint32_t)isr_keyboard, 0x8E);
 

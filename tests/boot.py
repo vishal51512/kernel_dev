@@ -40,7 +40,7 @@ with tempfile.TemporaryDirectory() as temp:
 
     try:
         boot = wait_for(lambda out: "nova> " in out)
-        assert "heap checks passed" in boot and "Starting tasks: ABU" in boot, boot
+        assert "heap checks passed" in boot and sorted(re.search(r"Starting tasks: ([ABU]+)",boot)[1]) == list("ABU"), boot
         assert "help   tasks" in enter(["h", "e", "x", "backspace", "l", "p"])
         assert "Free heap bytes: 1048568" in enter("mem")
         enter("tasks")

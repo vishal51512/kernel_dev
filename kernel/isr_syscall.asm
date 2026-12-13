@@ -19,5 +19,6 @@ isr_syscall:
     pop fs
     pop es
     pop ds
+    mov [esp+28], eax
     popad
     iretd

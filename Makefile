@@ -7,14 +7,14 @@ QEMU ?= $(TOOLS_ROOT)/bin/qemu-system-i386 -L $(TOOLS_ROOT)/share/seabios -L $(T
 endif
 NASM ?= nasm
 QEMU ?= qemu-system-i386
-CFLAGS := -m32 -ffreestanding -fno-pie -fno-pic -fno-stack-protector -fno-asynchronous-unwind-tables \
-          -mgeneral-regs-only -mpreferred-stack-boundary=2 -Wall -Wextra -Werror -O2 -g -MMD -MP
-CFILES := kernel vga idt pic keyboard timer task scheduler tasks paging heap user gdt tss memory syscall fault
-ASMFILES := kernel_entry isr task_switch gdt_flush isr_syscall
+CFLAGS := -Ibuild -m32 -ffreestanding -fno-pie -fno-pic -fno-stack-protector -fno-asynchronous-unwind-tables \
+          -mgeneral-regs-only -mpreferred-stack-boundary=2 -Wall -Wextra -Werror -Os -g -MMD -MP
+CFILES := assistant net gui smp disk fs kernel vga idt pic keyboard timer task scheduler tasks paging heap user gdt tss memory syscall fault
+ASMFILES := kernel_entry ap isr task_switch gdt_flush isr_syscall
 OBJECTS := $(addprefix build/,$(addsuffix .o,$(CFILES) $(ASMFILES)))
-RUN := $(QEMU) -nic none -drive format=raw,file=os.bin -serial stdio -no-reboot
-.PHONY: all clean run debug test
-all: os.bin
+RUN := $(QEMU) -smp 2 -vga std -nic user,model=rtl8139 -drive file=data.img,format=raw,index=1 -drive format=raw,file=os.bin,index=0 -serial stdio
+.PHONY: all clean run headless debug test
+all: os.bin data.img
 
 build:
 	mkdir -p $@
@@ -32,12 +32,24 @@ os.bin: build/kernel.bin bootloader/boot.asm Makefile
 	cat build/boot.bin $< > build/os.tmp; \
 	truncate -s $$(( (sectors + 1) * 512 )) build/os.tmp; \
 	mv build/os.tmp $@; echo "Built $@ ($$sectors kernel sectors)"
-run: os.bin
+run: all
 	$(RUN)
-debug: os.bin
+headless: all
+	$(RUN) -display none
+debug: all
 	$(RUN) -s -S
-test: os.bin
+test: os.bin build/hello.elf
 	python3 tests/boot.py $(QEMU)
+	python3 tests/system.py $(QEMU)
 clean:
-	$(RM) build/*.o build/*.d build/*.bin build/kernel.elf os.bin
+	$(RM) build/*.o build/*.d build/*.bin build/kernel.elf build/model.h build/hello.elf os.bin
 -include $(OBJECTS:.o=.d)
+
+build/hello.elf: apps/hello.asm | build
+	$(NASM) -f bin $< -o $@
+data.img: | build/hello.elf
+	python3 tools/volume.py $@ build/hello.elf
+
+build/model.h: tools/train.py | build
+	python3 $<
+build/assistant.o: build/model.h

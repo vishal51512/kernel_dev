@@ -4,3 +4,6 @@ os.bin
 
 # RPM packages
 *.rpm
+
+# Persistent QEMU user volume
+/data.img

@@ -3,7 +3,9 @@
 #include "vga.h"
 #include "scheduler.h"
 
+volatile unsigned ticks;
 frame_t *timer_handler(frame_t *frame) {
+    ticks++;
     outb(0x20, 0x20);
     return scheduler_tick(frame);
 }

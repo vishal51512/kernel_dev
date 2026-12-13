@@ -1,3 +1,5 @@
+#include "gui.h"
+#include "shell.h"
 #include "vga.h"
 #include "idt.h"
 #include "pic.h"
@@ -33,6 +35,8 @@ void kernel_main(void) {
     pic_remap();
     timer_init(100);
     paging_init();
+    smp_init();
+    graphics_init();
     task_init();
     heap_init();
     check_heap();

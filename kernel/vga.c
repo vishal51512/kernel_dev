@@ -1,3 +1,4 @@
+#include "gui.h"
 #include "vga.h"
 #include "port.h"
 
@@ -28,17 +29,16 @@ void print_hex(uint32_t value) {
 }
 
 #define VGA_ADDRESS 0xB8000
-#define VGA_WIDTH   80
-#define VGA_HEIGHT  25
+#define VGA_WIDTH 80
+#define VGA_HEIGHT 25
 
-static volatile unsigned short* vga = (unsigned short*)VGA_ADDRESS;
+static unsigned short vga[2000];
 static unsigned char color = 0x0F; /* white on black */
 static int cursor_x = 0;
 static int cursor_y = 0;
+static void refresh(void) { terminal_changed(vga, cursor_x, cursor_y); }
 
-static unsigned short vga_entry(char c) {
-    return (unsigned short)c | (unsigned short)color << 8;
-}
+static unsigned short vga_entry(char c) { return (unsigned short)c | (unsigned short)color << 8; }
 
 /* Scroll the screen up one line. */
 static void vga_scroll() {
@@ -59,18 +59,25 @@ void vga_clear() {
         vga[i] = vga_entry(' ');
     cursor_x = 0;
     cursor_y = 0;
+    refresh();
 }
 
 void vga_putchar(char c) {
-    if (c == '\n') serial_put('\r');
+    if (c == '\n')
+        serial_put('\r');
     serial_put(c);
     if (c == '\b') {
+        if (cursor_x == 0 && cursor_y > 0) {
+            cursor_y--;
+            cursor_x = VGA_WIDTH;
+        }
         if (cursor_x > 0) {
             cursor_x--;
             vga[cursor_y * VGA_WIDTH + cursor_x] = vga_entry(' ');
             serial_put(' ');
             serial_put('\b');
         }
+        refresh();
         return;
     }
     if (c == '\n') {
@@ -87,9 +94,10 @@ void vga_putchar(char c) {
 
     if (cursor_y >= VGA_HEIGHT)
         vga_scroll();
+    refresh();
 }
 
-void vga_print(const char* str) {
+void vga_print(const char *str) {
     for (int i = 0; str[i] != '\0'; i++)
         vga_putchar(str[i]);
 }

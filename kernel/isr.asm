@@ -2,6 +2,15 @@ bits 32
 global isr_keyboard, exception_table
 extern keyboard_handler, fault_handler
 
+global isr_mouse
+extern mouse_handler
+isr_mouse:
+    pushad
+    cld
+    call mouse_handler
+    popad
+    iretd
+
 isr_keyboard:
     pushad
     cld

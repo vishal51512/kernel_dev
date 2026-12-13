@@ -1,67 +1,98 @@
 # NovaAI OS
 
-NovaAI OS is an educational 32-bit x86 kernel written in C and NASM assembly.
-It boots from a BIOS hard disk into a VGA text console. The included
-`os.bin` is a raw disk image for QEMU.
+NovaAI OS is a small educational i386 OS for QEMU with a BIOS bootloader, a preemptive kernel, a shell, a graphical desktop, a FAT16 data disk and an offline intent classifier. It runs in 32-bit protected mode. Use it with trusted programs and a disposable virtual machine.
 
-## Build and run
+## Start here
 
-On Debian or Ubuntu with an x86 host, install the build and test tools.
+On an x86 Debian or Ubuntu host, install the dependencies and run the OS.
 
 ```sh
 sudo apt-get update
-sudo apt-get install build-essential gcc-multilib binutils nasm qemu-system-x86 python3
-./build.sh
+sudo apt-get install build-essential gcc-multilib binutils nasm qemu-system-x86 qemu-system-gui python3
 make run
 ```
 
-To run the existing image without compiling, use the following command.
+At the `nova>` prompt, type `help` or `desktop`. Use `make headless` for the serial console on a machine without a graphical display. Type `shutdown` to exit. Use `make debug` to start paused for GDB and load symbols from `build/kernel.elf`.
+
+If you already have the two disk images, run the following command from their directory.
 
 ```sh
-qemu-system-i386 -drive format=raw,file=os.bin -nic none -serial stdio -no-reboot
+qemu-system-i386 -smp 2 -vga std -nic user,model=rtl8139 \
+  -drive file=os.bin,format=raw,index=0 \
+  -drive file=data.img,format=raw,index=1 -serial stdio
 ```
 
-Type in the QEMU window. The serial terminal mirrors output only.
-Use the default BIOS firmware and attach the image as a hard disk.
-The bootloader requires extended BIOS disk reads and an E820 memory map.
+Use the default PC machine with SeaBIOS. Keep the boot image on IDE master and the writable data volume on IDE slave. Running only `os.bin` starts the shell without file storage.
 
-## Console
+## Files and shell
 
-The startup sequence prints `ABU` when the console task, worker task and
-Ring 3 demo first run. The prompt appears after both the worker and the
-user demo have resumed. Use lowercase keys, Backspace and Enter.
+`make` and `./build.sh` create `data.img` on first use. Rebuilding and `make clean` preserve this disk. Back it up with QEMU stopped. Never substitute a physical disk. To try a separate blank volume, run `python3 tools/volume.py scratch.img build/hello.elf` and use it as disk 1.
 
-| Command | Result |
-| --- | --- |
-| `help` | List commands |
-| `tasks` | Show dispatch counts, worker steps and user wait calls. Repeat to see progress. |
-| `mem` | Show free heap bytes |
-| `about` | Show CPU mode and timer frequency |
-| `clear` | Clear the VGA console |
+Try the following in the shell.
 
-## Verify and debug
+```text
+mkdir projects
+cd projects
+touch hello.txt
+write hello.txt "Hello World"
+cat hello.txt
+edit hello.txt
+ls
+reboot
+```
 
-- `make test` boots the image headlessly, types commands through the emulated PS/2 keyboard, checks serial output, compares task counters and checks for a nonblank VGA display.
-- `make debug` starts QEMU paused with a GDB server. In another terminal run `gdb build/kernel.elf`, then `target remote localhost:1234`, `break kernel_main` and `continue`.
-- `make clean` removes generated objects and images. Run `make` to rebuild.
-- `make -B` forces a rebuild when changing compilers or build flags.
+After reboot, use `cd projects` and `cat hello.txt`. The editor starts at the end of the text. Backspace erases, Enter saves, and Escape cancels. Use `cd ..` for the parent, `cd /` for the root, and `rm name` to remove a file or an empty folder.
 
-The Makefile lists the active sources explicitly. Legacy files such as
-`boot1.asm`, `kernelc.c`, `enter_user_mode.asm` and the standalone fault
-handlers are outside the main build.
+The IDE driver uses ATA PIO. The 4 MiB FAT16 volume uses mirrored allocation tables and short 8.3 names. The root has 256 slots. Each subdirectory holds 14 user entries. Each file is limited to one 512-byte cluster. Use one path component at a time. There is no journal or crash recovery. The virtual filesystem also exposes read-only `/proc/mem`, `/proc/uptime` and `/proc/tasks` through `cat`.
 
-## Implementation
+Use Up and Down for the eight-entry history, or type `history`. Other commands include `date` for the CMOS clock, `clear`, `about`, `mem`, `monitor`, `tasks`, `calc 12*7`, `reboot` and `shutdown`. The shell accepts up to 71 characters per line.
 
-1. The build converts the linked ELF to a flat binary, rounds up to 512-byte sectors, embeds the sector count in the bootloader and pads the image. One extended BIOS read limits the kernel payload to 127 sectors.
-2. The bootloader selects VGA mode 3, loads the kernel at physical address `0x10000`, collects up to 64 E820 records and enters protected mode. The entry stub clears BSS.
-3. The kernel initializes COM1, descriptor tables, the PIC and a 100 Hz PIT. The IDT covers CPU vectors 0–31, timer, keyboard and `int 0x80`. Fatal exceptions report the vector, error code, instruction address, CS and flags. Page faults include CR2.
-4. Paging identity maps the low 4 MiB except the null page and stack guards. A boot allocator reserves usable E820 pages above 1 MiB for task stacks and a 1 MiB heap. The heap splits and coalesces blocks and checks allocation boundaries at startup.
-5. The timer saves registers, acknowledges the PIC and returns through the next task's interrupt frame. Two kernel tasks and one user task share the CPU. Only the user code page and user stack page are accessible to Ring 3. System call 0 writes a character from EBX and call 1 waits for an interrupt.
+## Processes and CPUs
 
-## Scope
+The PIT ticks at 100 Hz. An interrupt frame and kernel stack are saved per task. The console, worker and built-in Ring 3 demo are permanent. Four additional slots support dynamic ELF applications with private page directories, a read-only code page and a writable stack. The scheduler uses weighted round robin. Weights range from one to five consecutive ticks.
 
-This is a single-CPU demonstration with a fixed task list, one shared page
-directory and a single user program. The heap assumes one caller at a time.
-The keyboard supports basic US lowercase input. Faults halt the system.
-There is no persistent filesystem, networking, GUI, UEFI boot path or
-general-purpose process loader. Testing targets QEMU with SeaBIOS.
+```text
+cd /
+run hello.elf
+run hello.elf
+nice 3 4
+ps
+send 4 z
+kill 3
+checksum hello.elf
+```
+
+The example assumes the first free PIDs are 3 and 4. The demo waits for one mailbox character, prints it, then exits. Use `ps` to check active PIDs. The `int 0x80` interface uses EAX for the syscall and EBX for data. Calls 0 through 5 write a byte, wait for an interrupt, exit, receive a byte, get the PID and send a byte respectively. For send, encode the destination as `(pid << 8) | byte`.
+
+The ELF loader accepts one static i386 RX segment at `0x400000`. See `apps/hello.asm`. The boot allocator uses E820 memory below 4 MiB, reserves stack guards and allocates a 1 MiB heap. User application exceptions end that process. Kernel faults halt with a serial register report.
+
+On the two-vCPU QEMU profile, the bootstrap CPU runs the scheduler. The second CPU starts via a local APIC startup interrupt and handles FNV-1a checksum jobs. A single CPU handles these jobs locally when booted alone. General task migration and parallel scheduling are outside this implementation.
+
+## Desktop
+
+Type `desktop` with standard QEMU VGA. The OS uses an 800×600 double-buffered framebuffer and a PS/2 mouse. Drag the title bar. The taskbar and F1–F4 select one foreground window at a time.
+
+| Key | Application | Controls |
+| --- | --- | --- |
+| F1 | Terminal | Same shell as text mode |
+| F2 | Files | Click a folder or file. Backspace moves up. Up and Down change pages. |
+| F3 | Notepad | Edit NOTES.TXT in the current directory or open another file through Files. Enter saves. |
+| F4 | Calculator | Enter two nonnegative integers up to 9999 with +, -, * or /. Division truncates. |
+
+Escape returns to the terminal. Save text before switching apps. The graphical and text shells share a working directory.
+
+## Networking
+
+`net` initializes the RTL8139 and obtains an IPv4 lease via DHCP. `ping` tests the gateway. Try `dns example.com` or `http 10.0.2.2 8000` for a local HTTP server. An optional DNS server and port can be given as `dns nova.test 10.0.2.2 5353`.
+
+This polling stack implements ARP, ICMP echo, UDP for DHCP and DNS A records, and a small TCP client for HTTP/1.0 GET /. HTTP output is capped at 2048 bytes. It assumes in-order packets and lacks reliable retransmission, TLS, and general socket APIs. Public name resolution depends on the host and QEMU backend. Use local test services.
+
+## Offline assistant
+
+Try `ask how much memory is free`, `ask list my files`, `ask system status` or `ask network failure`. The build trains a small word-based intent classifier from examples in `tools/train.py`. Integer weights are compiled into the kernel. The six query actions are mem, tasks, ls, date, monitor and help. Three diagnostic intents give predefined advice about disk errors, networking and faults. Ambiguous requests may be declined. Unknown shell commands get edit-distance suggestions. The assistant does not use an LLM, contact a service, or inspect crash dumps.
+
+## Verification
+
+Run `make test`. The first test boots without a data disk and checks keyboard input, VGA, heap checks and sustained task progress. The second uses a temporary disk, two CPUs, a virtual NIC and local UDP and HTTP fixtures. It exercises reboot persistence, editing, process control, messaging, CPU offload, the assistant, networking, graphics, mouse movement and shutdown. Neither test writes to your persistent disk.
+
+The BIOS bootloader reads at most 127 kernel sectors in one extended read. The Makefile lists the active sources. Legacy stand-alone boot and fault examples are excluded. Only QEMU has been tested.

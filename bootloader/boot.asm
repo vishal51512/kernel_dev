@@ -14,6 +14,19 @@ org 0x7c00
     mov [drive], dl
     mov ax, 3                  ; VGA text mode
     int 0x10
+    ; Preserve the BIOS 8x16 font for the graphical terminal.
+    mov ax,0x1130
+    mov bh,6
+    int 0x10
+    mov si,bp
+    push es
+    pop ds
+    xor ax,ax
+    mov es,ax
+    mov di,0x6000
+    mov cx,2048
+    rep movsw
+    mov ds,ax
     mov dl, [drive]
     mov si, packet
     mov ah, 0x42               ; BIOS extended LBA read

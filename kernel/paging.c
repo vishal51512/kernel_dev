@@ -21,12 +21,14 @@ static void discover_ram(void) {
         uint32_t base = i * PAGE_SIZE;
         for (uint32_t j = 0; j < count; j++) {
             uint64_t start = map[j].start, end = start + map[j].length;
-            if (start >= base + PAGE_SIZE || end <= base) continue;
+            if (start >= base + PAGE_SIZE || end <= base)
+                continue;
             if (map[j].type != 1) {
                 available[i] = 0;
                 break;
             }
-            if (start <= base && end >= base + PAGE_SIZE) available[i] = 1;
+            if (start <= base && end >= base + PAGE_SIZE)
+                available[i] = 1;
         }
     }
 }
@@ -45,12 +47,13 @@ void *reserve_pages(unsigned count) {
         }
     }
     vga_print("PANIC insufficient contiguous E820 RAM below 4 MiB\n");
-    for (;;) __asm__ volatile ("cli; hlt");
+    for (;;)
+        __asm__ volatile("cli; hlt");
 }
 
 void guard_page(void *base) {
     pages[(uintptr_t)base / PAGE_SIZE] = 0;
-    __asm__ volatile ("invlpg (%0)" :: "r"(base) : "memory");
+    __asm__ volatile("invlpg (%0)" ::"r"(base) : "memory");
 }
 
 void paging_init(void) {
@@ -62,9 +65,33 @@ void paging_init(void) {
     pages[code] = code * PAGE_SIZE | PRESENT | USER_ACCESS;
     pages[(uintptr_t)user_stack / PAGE_SIZE] |= USER_ACCESS;
     directory[0] = (uint32_t)pages | PRESENT | WRITE | USER_ACCESS;
-    __asm__ volatile ("mov %0, %%cr3" :: "r"(directory) : "memory");
+    __asm__ volatile("mov %0, %%cr3" ::"r"(directory) : "memory");
     uint32_t cr0;
-    __asm__ volatile ("mov %%cr0, %0" : "=r"(cr0));
+    __asm__ volatile("mov %%cr0, %0" : "=r"(cr0));
     cr0 |= 0x80010000; // Enable paging and supervisor write protection
-    __asm__ volatile ("mov %0, %%cr0" :: "r"(cr0) : "memory");
+    __asm__ volatile("mov %0, %%cr0" ::"r"(cr0) : "memory");
+}
+
+uint32_t kernel_directory(void) { return (uintptr_t)directory; }
+void map_device(uint32_t base) {
+    unsigned index = base >> 22;
+    if (index < 2 || directory[index])
+        return;
+    uint32_t *pt = reserve_pages(1);
+    for (unsigned i = 0; i < 1024; i++)
+        pt[i] = (index << 22) | (i << 12) | 19;
+    directory[index] = (uintptr_t)pt | 3;
+}
+// Private code at 4 MiB and a stack below 8 MiB. Kernel aliases are supervisor only.
+uint32_t space_init(void **code, void **stack) {
+    uint32_t *dir = reserve_pages(1), *pt = reserve_pages(1);
+    for (int i = 0; i < 1024; i++)
+        dir[i] = directory[i];
+    dir[0] &= ~USER_ACCESS;
+    dir[1] = (uintptr_t)pt | 7;
+    *code = reserve_pages(1);
+    *stack = reserve_pages(1);
+    pt[0] = (uintptr_t)*code | 5;
+    pt[1023] = (uintptr_t)*stack | 7;
+    return (uintptr_t)dir;
 }
