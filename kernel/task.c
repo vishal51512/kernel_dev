@@ -1,22 +1,25 @@
 #include "task.h"
+#include "paging.h"
+#include "tss.h"
 
-task_t task1, task2;
-task_t* current_task;
+task_t tasks[TASK_COUNT];
+unsigned char user_stack[4096] __attribute__((aligned(4096)));
 
-extern void task1_entry();
-extern void task2_entry();
-
-void task_init() {
-    task1.esp = 0x80000;
-    task1.ebp = 0x80000;
-    task1.eip = (uint32_t)task1_entry;
-    task1.next = &task2;
-
-    task2.esp = 0x70000;
-    task2.ebp = 0x70000;
-    task2.eip = (uint32_t)task2_entry;
-    task2.next = &task1;
-
-    current_task = &task1;
+void task_init(void) {
+    void (*entries[])(void) = {console_task, worker_task, user_start};
+    for (int i = 0; i < TASK_COUNT; i++) {
+        unsigned char *stack = reserve_pages(3);
+        guard_page(stack);
+        unsigned char *top = stack + 3 * PAGE_SIZE;
+        if (i == USER) tss_set_stack((uintptr_t)top);
+        frame_t *frame = (frame_t *)(top - sizeof(frame_t));
+        *frame = (frame_t){
+            .eip = (uint32_t)entries[i],
+            .cs = i == USER ? 0x1b : 0x08,
+            .flags = 0x202,
+            .user_esp = (uint32_t)(user_stack + sizeof user_stack),
+            .user_ss = 0x23
+        };
+        tasks[i].frame = frame;
+    }
 }
-

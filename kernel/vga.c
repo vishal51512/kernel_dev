@@ -1,10 +1,37 @@
 #include "vga.h"
+#include "port.h"
+
+#define COM1 0x3f8
+void serial_init(void) {
+    outb(COM1 + 1, 0);
+    outb(COM1 + 3, 0x80);
+    outb(COM1, 1);
+    outb(COM1 + 1, 0);
+    outb(COM1 + 3, 3);
+    outb(COM1 + 2, 0xc7);
+    outb(COM1 + 4, 0x0b);
+}
+
+static void serial_put(char c) {
+    for (int i = 0; i < 10000; i++) {
+        if (inb(COM1 + 5) & 0x20) {
+            outb(COM1, c);
+            return;
+        }
+    }
+}
+
+void print_hex(uint32_t value) {
+    vga_print("0x");
+    for (int i = 28; i >= 0; i -= 4)
+        vga_putchar("0123456789ABCDEF"[(value >> i) & 15]);
+}
 
 #define VGA_ADDRESS 0xB8000
 #define VGA_WIDTH   80
 #define VGA_HEIGHT  25
 
-static unsigned short* vga = (unsigned short*)VGA_ADDRESS;
+static volatile unsigned short* vga = (unsigned short*)VGA_ADDRESS;
 static unsigned char color = 0x0F; /* white on black */
 static int cursor_x = 0;
 static int cursor_y = 0;
@@ -35,6 +62,17 @@ void vga_clear() {
 }
 
 void vga_putchar(char c) {
+    if (c == '\n') serial_put('\r');
+    serial_put(c);
+    if (c == '\b') {
+        if (cursor_x > 0) {
+            cursor_x--;
+            vga[cursor_y * VGA_WIDTH + cursor_x] = vga_entry(' ');
+            serial_put(' ');
+            serial_put('\b');
+        }
+        return;
+    }
     if (c == '\n') {
         cursor_x = 0;
         cursor_y++;

@@ -8,8 +8,6 @@
 #define PIC2_DATA    (PIC2 + 1)
 
 void pic_remap() {
-    unsigned char a1 = inb(PIC1_DATA);
-    unsigned char a2 = inb(PIC2_DATA);
 
     outb(PIC1_COMMAND, 0x11);
     outb(PIC2_COMMAND, 0x11);
@@ -23,7 +21,7 @@ void pic_remap() {
     outb(PIC1_DATA, 0x01);
     outb(PIC2_DATA, 0x01);
 
-    outb(PIC1_DATA, a1);
-    outb(PIC2_DATA, a2);
+    outb(PIC1_DATA, 0xfc);  // timer and keyboard only
+    outb(PIC2_DATA, 0xff);
 }
 

@@ -1,54 +1,70 @@
 #include "paging.h"
-#include <stdint.h>
+#include "task.h"
+#include "vga.h"
+#include "memory.h"
 
-#define PAGE_PRESENT  0x1
-#define PAGE_RW       0x2
+enum { PRESENT = 1, WRITE = 2, USER_ACCESS = 4, PAGE_COUNT = 1024 };
+static uint32_t directory[1024] __attribute__((aligned(PAGE_SIZE)));
+static uint32_t pages[PAGE_COUNT] __attribute__((aligned(PAGE_SIZE)));
+static unsigned char available[PAGE_COUNT];
 
-#define NUM_TABLES 5
+struct region {
+    uint64_t start, length;
+    uint32_t type;
+} __attribute__((packed));
 
-/* * Page Directory: Holds pointers to Page Tables 
- * Aligned to 4KB (4096 bytes)
- */
-static uint32_t page_directory[1024]
-__attribute__((aligned(4096)));
-
-/* * Identity Page Tables: Map the first 16MB of RAM 
- */
-static uint32_t page_tables[NUM_TABLES][1024]
-__attribute__((aligned(4096)));
-
-void paging_init() {
-
-    /* 1. Clear page directory */
-    for (int i = 0; i < 1024; i++)
-        page_directory[i] = 0;
-
-    /* 2. Identity map first 20MB (Kernel + Heap) */
-    for (int t = 0; t < NUM_TABLES; t++) {
-        for (int i = 0; i < 1024; i++) {
-            page_tables[t][i] =
-                ((t * 0x400000) + (i * 0x1000)) |
-                PAGE_PRESENT | PAGE_RW;
+static void discover_ram(void) {
+    const struct region *map = (const struct region *)0x5004;
+    uint32_t count = *(const uint32_t *)0x5000;
+    // Reserve low memory for BIOS data, devices, kernel and bootstrap stack.
+    for (unsigned i = 0x100000 / PAGE_SIZE; i < PAGE_COUNT; i++) {
+        uint32_t base = i * PAGE_SIZE;
+        for (uint32_t j = 0; j < count; j++) {
+            uint64_t start = map[j].start, end = start + map[j].length;
+            if (start >= base + PAGE_SIZE || end <= base) continue;
+            if (map[j].type != 1) {
+                available[i] = 0;
+                break;
+            }
+            if (start <= base && end >= base + PAGE_SIZE) available[i] = 1;
         }
-
-        // Add these tables to the directory
-        page_directory[t] =
-            ((uint32_t)page_tables[t]) |
-            PAGE_PRESENT | PAGE_RW;
     }
+}
 
+// Boot-only contiguous allocator. These reservations last for the entire boot.
+void *reserve_pages(unsigned count) {
+    unsigned run = 0;
+    for (unsigned i = 0; i < PAGE_COUNT; i++) {
+        run = available[i] ? run + 1 : 0;
+        if (run && run == count) {
+            unsigned first = i + 1 - count;
+            memset(available + first, 0, count);
+            void *base = (void *)(first * PAGE_SIZE);
+            memset(base, 0, count * PAGE_SIZE);
+            return base;
+        }
+    }
+    vga_print("PANIC insufficient contiguous E820 RAM below 4 MiB\n");
+    for (;;) __asm__ volatile ("cli; hlt");
+}
 
-    /* 3. Map Framebuffer (at virtual address 0xE0000000) */
-    // REMOVED FOR TUI
+void guard_page(void *base) {
+    pages[(uintptr_t)base / PAGE_SIZE] = 0;
+    __asm__ volatile ("invlpg (%0)" :: "r"(base) : "memory");
+}
 
-    /* 4. Load CR3 (Page Directory Base Register) */
-
-    /* 4. Load CR3 (Page Directory Base Register) */
-    __asm__ volatile ("mov %0, %%cr3" :: "r"(page_directory));
-
-    /* 5. Enable Paging (Set PG bit in CR0) */
+void paging_init(void) {
+    discover_ram();
+    // Identity map the low 4 MiB except page zero. Expose just two user pages.
+    for (unsigned i = 1; i < PAGE_COUNT; i++)
+        pages[i] = i * PAGE_SIZE | PRESENT | WRITE;
+    unsigned code = (uintptr_t)user_start / PAGE_SIZE;
+    pages[code] = code * PAGE_SIZE | PRESENT | USER_ACCESS;
+    pages[(uintptr_t)user_stack / PAGE_SIZE] |= USER_ACCESS;
+    directory[0] = (uint32_t)pages | PRESENT | WRITE | USER_ACCESS;
+    __asm__ volatile ("mov %0, %%cr3" :: "r"(directory) : "memory");
     uint32_t cr0;
     __asm__ volatile ("mov %%cr0, %0" : "=r"(cr0));
-    cr0 |= 0x80000000;
-    __asm__ volatile ("mov %0, %%cr0" :: "r"(cr0));
+    cr0 |= 0x80010000; // Enable paging and supervisor write protection
+    __asm__ volatile ("mov %0, %%cr0" :: "r"(cr0) : "memory");
 }

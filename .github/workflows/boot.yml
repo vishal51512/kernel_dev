@@ -1,0 +1,12 @@
+name: Boot NovaAI OS
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  boot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y nasm gcc-multilib qemu-system-x86
+      - run: make test

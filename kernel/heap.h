@@ -5,6 +5,7 @@
 #include <stddef.h>
 
 void heap_init();
+size_t heap_available(void);
 void* kmalloc(size_t size);
 void kfree(void* ptr);
 

@@ -3,11 +3,9 @@
 #include "vga.h"
 #include "scheduler.h"
 
-static unsigned int tick = 0;
-
-void timer_handler() {
-   scheduler_tick();
-   outb(0x20, 0x20);  /* EOI */
+frame_t *timer_handler(frame_t *frame) {
+    outb(0x20, 0x20);
+    return scheduler_tick(frame);
 }
 
 void timer_init(unsigned int freq) {

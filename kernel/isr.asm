@@ -1,39 +1,34 @@
-[BITS 32]
-global isr_keyboard
-global isr_timer
-global isr_page_fault
-global isr_gp_fault
-extern gp_fault_handler
-extern page_fault_handler
-extern keyboard_handler
-extern timer_handler
-
-isr_page_fault:
-    pusha
-    mov eax, cr2        ; fault address
-    push eax            ; pass as argument
-    call page_fault_handler
-    add esp, 4          ; remove argument
-    popa
-    add esp, 4          ; pop error code pushed by CPU
-    iretd
-    
-isr_timer:
-    pusha
-    call timer_handler
-    popa
-    iretd
+bits 32
+global isr_keyboard, exception_table
+extern keyboard_handler, fault_handler
 
 isr_keyboard:
-    pusha
+    pushad
+    cld
     call keyboard_handler
-    popa
+    popad
     iretd
-    
 
-isr_gp_fault:
-    pusha
-    call gp_fault_handler
-    popa
-    add esp, 4        ; pop error code pushed by CPU
-    iretd
+%assign vector 0
+%rep 32
+exception_%+vector:
+    ; Normalize exceptions with and without CPU error codes.
+    %if vector != 8 && (vector < 10 || vector > 14) && vector != 17 && vector != 21 && vector != 29 && vector != 30
+        push dword 0
+    %endif
+    push dword vector
+    jmp fault
+%assign vector vector+1
+%endrep
+fault:
+    cld
+    call fault_handler
+    ud2
+
+section .rodata
+exception_table:
+%assign vector 0
+%rep 32
+    dd exception_%+vector
+%assign vector vector+1
+%endrep

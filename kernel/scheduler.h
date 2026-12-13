@@ -1,7 +1,5 @@
 #ifndef SCHEDULER_H
 #define SCHEDULER_H
-
-void scheduler_tick();
-
+#include "task.h"
+frame_t *scheduler_tick(frame_t *frame);
 #endif
-

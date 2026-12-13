@@ -1,19 +1,6 @@
-#include <stdint.h>
-static inline void syscall_write(char c) {
-    __asm__ volatile (
-        "mov $0, %%eax\n"     // syscall number
-        "mov %0, %%ebx\n"     // argument
-        "int $0x80"
-        :
-        : "r"((uint32_t)c)    // 🔥 force 32-bit
-        : "eax", "ebx"
-    );
+// This entire demo lives in a dedicated read-only user page.
+__attribute__((section(".user"))) void user_start(void) {
+    __asm__ volatile ("int $0x80" :: "a"(0), "b"('U') : "memory");
+    for (;;)
+        __asm__ volatile ("int $0x80" :: "a"(1) : "memory");
 }
-
-void user_start() {
-    while (1) {
-        syscall_write('U');
-        for (volatile int i = 0; i < 1000000; i++);
-    }
-}
-

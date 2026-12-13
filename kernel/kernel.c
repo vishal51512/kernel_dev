@@ -8,41 +8,34 @@
 #include "tss.h"
 #include "gdt.h"
 
-extern void enter_user_mode();
-
-void kernel_main() {
-    __asm__ volatile ("cli");
-
-    vga_clear();
-    vga_print("NovaAI OS\n");
-
-    pic_remap();
-    vga_print("PIC remapped\n");
-
-    gdt_init();          // 🔥 REQUIRED
-    vga_print("GDT loaded\n");
-
-    tss_init();          // 🔥 MUST come after gdt_init
-    vga_print("TSS loaded\n");
-
-    idt_init();
-    vga_print("IDT loaded\n");
-
-    timer_init(100);
-    vga_print("PIT initialized\n");
-
-    task_init();
-    vga_print("Tasks initialized\n");
-
-    paging_init();
-    heap_init();
-
-    vga_print("Paging + Heap OK\n");
-
-    __asm__ volatile ("sti"); /* enable interrupts — timer will drive task switching */
-
-    for (;;) {
-        __asm__ volatile ("hlt");
+static void check_heap(void) {
+    size_t capacity = heap_available();
+    void *a = kmalloc(17), *b = kmalloc(128);
+    int ok = a && b && a != b && !((uintptr_t)a & 7) &&
+             !kmalloc(0) && !kmalloc(UINT32_MAX) && !kmalloc(capacity);
+    kfree(a);
+    kfree(b);
+    void *whole = kmalloc(capacity);
+    if (!ok || whole != a || kmalloc(1)) {
+        vga_print("PANIC heap check failed\n");
+        for (;;) __asm__ volatile ("hlt");
     }
+    kfree(whole);
 }
 
+void kernel_main(void) {
+    serial_init();
+    vga_clear();
+    vga_print("NovaAI OS  /  i386\n");
+    gdt_init();
+    tss_init();
+    idt_init();
+    pic_remap();
+    timer_init(100);
+    paging_init();
+    task_init();
+    heap_init();
+    check_heap();
+    vga_print("Paging and heap checks passed\nStarting tasks: ");
+    for (;;) __asm__ volatile ("sti; hlt");
+}

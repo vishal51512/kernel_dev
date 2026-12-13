@@ -2,8 +2,7 @@
 
 extern void isr_timer();
 extern void isr_keyboard();
-extern void isr_page_fault();
-extern void isr_gp_fault();
+extern uint32_t exception_table[32];
 extern void isr_syscall();
 static struct idt_entry idt[256];
 static struct idt_ptr idtp;
@@ -34,11 +33,11 @@ void idt_init() {
     idt_set_gate(33, (uint32_t)isr_keyboard, 0x8E);
 
     // CPU exceptions (Ring 0 only)
-    idt_set_gate(13, (uint32_t)isr_gp_fault,   0x8E); // #GP
-    idt_set_gate(14, (uint32_t)isr_page_fault, 0x8E); // #PF
+    for (int i = 0; i < 32; i++)
+        idt_set_gate(i, exception_table[i], 0x8E);
     
 
-    //syscall
+    // Ring 3 may invoke int 0x80.
     idt_set_gate(0x80, (uint32_t)isr_syscall, 0xEE);
 
     __asm__ volatile ("lidt %0" : : "m"(idtp));
